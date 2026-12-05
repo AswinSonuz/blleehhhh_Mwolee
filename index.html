@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000">
+<title>Particle Portrait</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#000;color:#fff}body{font-family:Arial,Helvetica,sans-serif}#app{position:fixed;inset:0;background:#000}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}.action{position:absolute;z-index:2;left:50%;bottom:max(30px,env(safe-area-inset-bottom));transform:translateX(-50%);border:1px solid rgba(255,255,255,.42);background:rgba(0,0,0,.45);color:#fff;padding:13px 25px;border-radius:99px;font:10px Arial,sans-serif;letter-spacing:.22em;text-transform:uppercase;cursor:pointer;backdrop-filter:blur(8px);transition:opacity .35s,border-color .25s}.action:hover{border-color:#fff}.action.hidden{opacity:0;pointer-events:none}@media(min-width:700px){.action{bottom:34px}}
+</style>
+</head>
+<body><div id="app"><canvas id="canvas"></canvas><button class="action" id="start">Create</button></div>
+<script>
+(()=>{
+ const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d',{alpha:false}),button=document.getElementById('start');
+ const image=new Image();image.src='assets/subject.png';
+ const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789{}<>/+=*';let W=0,H=0,D=1,particles=[],ready=false,started=false,raf=0,pointer=null,last=0;
+ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function resize(){const r=canvas.getBoundingClientRect();W=r.width;H=r.height;D=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);ctx.setTransform(D,0,0,D,0,0);if(image.complete&&image.naturalWidth)build();else idle();}
+ function idle(){ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+ function build(){
+   const maxW=Math.min(W*.82,470),maxH=H*.79,scale=Math.min(maxW/image.width,maxH/image.height);
+   const iw=Math.round(image.width*scale),ih=Math.round(image.height*scale),ox=Math.round((W-iw)/2),oy=Math.round((H-ih)/2)-8;
+   const off=document.createElement('canvas');off.width=iw;off.height=ih;const o=off.getContext('2d');o.clearRect(0,0,iw,ih);o.drawImage(image,0,0,iw,ih);
+   const data=o.getImageData(0,0,iw,ih).data;particles=[];
+   const step=W<500?2.35:2.7;
+   for(let y=1;y<ih;y+=step)for(let x=1;x<iw;x+=step){const i=(Math.floor(y)*iw+Math.floor(x))*4,a=data[i+3]/255;if(a<.28)continue;
+     const r=data[i],g=data[i+1],b=data[i+2],lum=.2126*r+.7152*g+.0722*b;
+     const px=ox+x,py=oy+y,sz=clamp(step*(.95+lum/520),2.1,4.9);
+     particles.push({x:Math.random()*W,y:Math.random()*H,tx:px,ty:py,vx:0,vy:0,ch:chars[(Math.random()*chars.length)|0],size:sz,color:`rgba(${r},${g},${b},${clamp(a*.98,.25,1)})`});
+   }
+   ready=true;idle();if(started)play();
+ }
+ function play(){if(!ready)return;started=true;button.classList.add('hidden');for(const p of particles){p.x=Math.random()*W;p.y=Math.random()*H;p.vx=(Math.random()-.5)*5;p.vy=(Math.random()-.5)*5;}last=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}
+ function frame(t){const dt=Math.min(2,(t-last||16)/16);last=t;ctx.fillStyle='rgba(0,0,0,.22)';ctx.fillRect(0,0,W,H);
+   ctx.textAlign='center';ctx.textBaseline='middle';
+   for(const p of particles){
+     if(pointer){const dx=p.x-pointer.x,dy=p.y-pointer.y,d=Math.hypot(dx,dy),rad=pointer.r;if(d<rad&&d>.01){const f=(1-d/rad)*1.7;p.vx+=dx/d*f*dt;p.vy+=dy/d*f*dt}}
+     p.vx+=(p.tx-p.x)*.055*dt;p.vy+=(p.ty-p.y)*.055*dt;p.vx*=.82;p.vy*=.82;p.x+=p.vx*dt;p.y+=p.vy*dt;
+     ctx.font=`${p.size}px monospace`;ctx.fillStyle=p.color;ctx.fillText(p.ch,p.x,p.y);
+   }
+   raf=requestAnimationFrame(frame);
+ }
+ function point(e){const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top,r:Math.max(48,Math.min(W,H)*.17)}}
+ canvas.addEventListener('pointerdown',e=>{point(e);canvas.setPointerCapture?.(e.pointerId)});
+ canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')point(e)});
+ canvas.addEventListener('pointerup',()=>pointer=null);canvas.addEventListener('pointercancel',()=>pointer=null);
+ button.addEventListener('click',play);image.onload=resize;image.onerror=idle;window.addEventListener('resize',resize);resize();
+})();
+</script></body></html>
