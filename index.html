@@ -33,14 +33,14 @@
 
  // Pre-render each character once. drawImage is substantially cheaper than
  // setting font/fillStyle and calling fillText for every particle on every frame.
- const cellW=12,cellH=12,tones=[
-   '#38271c','#59402b','#795737','#9a7047',
-   '#b98a59','#d2a875','#e8c99a','#fff0d5'
+ const cellW=14,cellH=14,tones=[
+   '#8f8173','#a19383','#b2a28f','#c2b19c',
+   '#d0bea7','#ddcbb3','#ead8c0','#fff0dc'
  ];
  const atlas=document.createElement('canvas');
  atlas.width=cellW*chars.length; atlas.height=cellH*tones.length;
  const ac=atlas.getContext('2d');
- ac.textAlign='center'; ac.textBaseline='middle'; ac.font='9px monospace';
+ ac.textAlign='center'; ac.textBaseline='middle'; ac.font='11px monospace';
  tones.forEach((color,row)=>{
    ac.fillStyle=color;
    for(let col=0;col<chars.length;col++){
@@ -73,9 +73,9 @@
        if(a<.24) continue;
        const r=data[i],g=data[i+1],b=data[i+2];
        const lum=.2126*r+.7152*g+.0722*b;
-       const size=clamp(step*1.45,3.2,5.0);
+       const size=clamp(step*1.8,4.2,6.4);
        const tx=ox+x,ty=oy+y;
-       const brightness=Math.max(0,Math.min(7,Math.round(lum/255*7)));
+       const brightness=Math.max(0,Math.min(7,Math.round(Math.pow(lum/255,.72)*7)));
        particles.push({
          x:tx+(Math.random()-.5)*W*.75,
          y:ty+(Math.random()-.5)*H*.75,
@@ -132,7 +132,7 @@
 
      if(Math.abs(dx)+Math.abs(dy)>.65 || Math.abs(p.vx)+Math.abs(p.vy)>.12) moving=true;
      const sw=cellW,sh=cellH;
-     const dw=p.size*1.35,dh=p.size*1.35;
+     const dw=p.size*1.55,dh=p.size*1.55;
      ctx.drawImage(atlas,p.glyph*sw,p.tone*sh,sw,sh,p.x-dw/2,p.y-dh/2,dw,dh);
    }
 
