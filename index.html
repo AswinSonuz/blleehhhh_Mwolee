@@ -10,39 +10,142 @@
 <body><div id="app"><canvas id="canvas"></canvas><button class="action" id="start">Create</button></div>
 <script>
 (()=>{
- const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d',{alpha:false}),button=document.getElementById('start');
- const image=new Image();image.src='assets/subject.png';
- const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789{}<>/+=*';let W=0,H=0,D=1,particles=[],ready=false,started=false,raf=0,pointer=null,last=0;
+ const canvas=document.getElementById('canvas');
+ const ctx=canvas.getContext('2d',{alpha:false,desynchronized:true});
+ const button=document.getElementById('start');
+ const image=new Image(); image.src='assets/subject.png';
+
+ const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789{}<>/+=*';
+ let W=0,H=0,D=1,particles=[],ready=false,started=false,raf=0,pointer=null;
+ let lastFrame=0,quietFrames=0,needsFrame=false;
  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
- function resize(){const r=canvas.getBoundingClientRect();W=r.width;H=r.height;D=Math.min(devicePixelRatio||1,2);canvas.width=Math.round(W*D);canvas.height=Math.round(H*D);ctx.setTransform(D,0,0,D,0,0);if(image.complete&&image.naturalWidth)build();else idle();}
+
+ function resize(){
+   const r=canvas.getBoundingClientRect();
+   W=r.width; H=r.height;
+   D=Math.min(window.devicePixelRatio||1,1.5);
+   canvas.width=Math.round(W*D); canvas.height=Math.round(H*D);
+   ctx.setTransform(D,0,0,D,0,0);
+   if(image.complete&&image.naturalWidth) build();
+   else idle();
+ }
  function idle(){ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+
  function build(){
-   const maxW=Math.min(W*.82,470),maxH=H*.79,scale=Math.min(maxW/image.width,maxH/image.height);
-   const iw=Math.round(image.width*scale),ih=Math.round(image.height*scale),ox=Math.round((W-iw)/2),oy=Math.round((H-ih)/2)-8;
-   const off=document.createElement('canvas');off.width=iw;off.height=ih;const o=off.getContext('2d');o.clearRect(0,0,iw,ih);o.drawImage(image,0,0,iw,ih);
-   const data=o.getImageData(0,0,iw,ih).data;particles=[];
-   const step=W<500?2.35:2.7;
-   for(let y=1;y<ih;y+=step)for(let x=1;x<iw;x+=step){const i=(Math.floor(y)*iw+Math.floor(x))*4,a=data[i+3]/255;if(a<.28)continue;
-     const r=data[i],g=data[i+1],b=data[i+2],lum=.2126*r+.7152*g+.0722*b;
-     const px=ox+x,py=oy+y,sz=clamp(step*(.95+lum/520),2.1,4.9);
-     particles.push({x:Math.random()*W,y:Math.random()*H,tx:px,ty:py,vx:0,vy:0,ch:chars[(Math.random()*chars.length)|0],size:sz,color:`rgba(${r},${g},${b},${clamp(a*.98,.25,1)})`});
+   const maxW=Math.min(W*.84,460), maxH=H*.78;
+   const scale=Math.min(maxW/image.width,maxH/image.height);
+   const iw=Math.max(1,Math.round(image.width*scale));
+   const ih=Math.max(1,Math.round(image.height*scale));
+   const ox=Math.round((W-iw)/2), oy=Math.round((H-ih)/2)-4;
+
+   const off=document.createElement('canvas');
+   off.width=iw; off.height=ih;
+   const o=off.getContext('2d',{willReadFrequently:true});
+   o.clearRect(0,0,iw,ih); o.drawImage(image,0,0,iw,ih);
+   const data=o.getImageData(0,0,iw,ih).data;
+
+   // Keep the portrait detailed while bounding the workload on phones.
+   const area=iw*ih;
+   const step=Math.max(W<600?3.5:3.8,Math.sqrt(area/10500));
+   particles=[];
+   for(let y=step/2;y<ih;y+=step){
+     for(let x=step/2;x<iw;x+=step){
+       const xi=Math.floor(x), yi=Math.floor(y);
+       const i=(yi*iw+xi)*4, a=data[i+3]/255;
+       if(a<.24) continue;
+       const r=data[i],g=data[i+1],b=data[i+2];
+       const lum=.2126*r+.7152*g+.0722*b;
+       const size=clamp(step*(.82+lum/900),2.6,4.2);
+       const tx=ox+x,ty=oy+y;
+       particles.push({
+         x:tx+(Math.random()-.5)*W*.75,
+         y:ty+(Math.random()-.5)*H*.75,
+         tx,ty,vx:0,vy:0,
+         ch:chars[(Math.random()*chars.length)|0],
+         size,
+         color:`rgba(${r},${g},${b},${clamp(a,.35,1)})`
+       });
+     }
    }
-   ready=true;idle();if(started)play();
+   ready=true; idle();
+   if(started) launch();
  }
- function play(){if(!ready)return;started=true;button.classList.add('hidden');for(const p of particles){p.x=Math.random()*W;p.y=Math.random()*H;p.vx=(Math.random()-.5)*5;p.vy=(Math.random()-.5)*5;}last=0;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame)}
- function frame(t){const dt=Math.min(2,(t-last||16)/16);last=t;ctx.fillStyle='rgba(0,0,0,.22)';ctx.fillRect(0,0,W,H);
-   ctx.textAlign='center';ctx.textBaseline='middle';
+
+ function launch(){
+   if(!ready)return;
+   started=true; button.classList.add('hidden');
    for(const p of particles){
-     if(pointer){const dx=p.x-pointer.x,dy=p.y-pointer.y,d=Math.hypot(dx,dy),rad=pointer.r;if(d<rad&&d>.01){const f=(1-d/rad)*1.7;p.vx+=dx/d*f*dt;p.vy+=dy/d*f*dt}}
-     p.vx+=(p.tx-p.x)*.055*dt;p.vy+=(p.ty-p.y)*.055*dt;p.vx*=.82;p.vy*=.82;p.x+=p.vx*dt;p.y+=p.vy*dt;
-     ctx.font=`${p.size}px monospace`;ctx.fillStyle=p.color;ctx.fillText(p.ch,p.x,p.y);
+     p.x=Math.random()*W;
+     p.y=Math.random()*H;
+     p.vx=(Math.random()-.5)*2.2;
+     p.vy=(Math.random()-.5)*2.2;
    }
-   raf=requestAnimationFrame(frame);
+   quietFrames=0;
+   wake();
  }
- function point(e){const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top,r:Math.max(48,Math.min(W,H)*.17)}}
- canvas.addEventListener('pointerdown',e=>{point(e);canvas.setPointerCapture?.(e.pointerId)});
- canvas.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')point(e)});
- canvas.addEventListener('pointerup',()=>pointer=null);canvas.addEventListener('pointercancel',()=>pointer=null);
- button.addEventListener('click',play);image.onload=resize;image.onerror=idle;window.addEventListener('resize',resize);resize();
+ function wake(){
+   if(!raf){lastFrame=0;raf=requestAnimationFrame(frame)}
+ }
+ function frame(t){
+   raf=0;
+   // Cap rendering to ~30fps, especially helpful on mobile devices.
+   if(lastFrame && t-lastFrame<32){raf=requestAnimationFrame(frame);return}
+   const dt=lastFrame?Math.min(1.8,(t-lastFrame)/16.67):1;
+   lastFrame=t;
+
+   ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+   ctx.textAlign='center';ctx.textBaseline='middle';
+   let moving=false;
+
+   for(const p of particles){
+     if(pointer){
+       const dx=p.x-pointer.x,dy=p.y-pointer.y;
+       const d2=dx*dx+dy*dy,rad2=pointer.r*pointer.r;
+       if(d2<rad2&&d2>1){
+         const d=Math.sqrt(d2),f=(1-d/pointer.r)*1.5;
+         p.vx+=(dx/d)*f*dt;
+         p.vy+=(dy/d)*f*dt;
+       }
+     }
+     const dx=p.tx-p.x,dy=p.ty-p.y;
+     p.vx+=dx*.052*dt; p.vy+=dy*.052*dt;
+     p.vx*=.79; p.vy*=.79;
+     p.x+=p.vx*dt; p.y+=p.vy*dt;
+
+     if(Math.abs(dx)+Math.abs(dy)>.65 || Math.abs(p.vx)+Math.abs(p.vy)>.12) moving=true;
+     ctx.font=`${p.size}px monospace`;
+     ctx.fillStyle=p.color;
+     ctx.fillText(p.ch,p.x,p.y);
+   }
+
+   if(pointer || moving){
+     quietFrames=0;
+     raf=requestAnimationFrame(frame);
+   }else{
+     quietFrames++;
+     if(quietFrames<2) raf=requestAnimationFrame(frame);
+   }
+ }
+ function setPointer(e){
+   const r=canvas.getBoundingClientRect();
+   pointer={x:e.clientX-r.left,y:e.clientY-r.top,r:Math.max(42,Math.min(W,H)*.14)};
+   if(started) wake();
+ }
+ canvas.addEventListener('pointerdown',e=>{
+   setPointer(e);
+   if(canvas.setPointerCapture)canvas.setPointerCapture(e.pointerId);
+ });
+ canvas.addEventListener('pointermove',e=>{
+   if(e.pointerType==='touch'||e.buttons) setPointer(e);
+ });
+ function release(){pointer=null;if(started)wake()}
+ canvas.addEventListener('pointerup',release);
+ canvas.addEventListener('pointercancel',release);
+ canvas.addEventListener('pointerleave',e=>{if(e.pointerType!=='touch')release()});
+ button.addEventListener('click',launch);
+ image.onload=resize;
+ image.onerror=idle;
+ window.addEventListener('resize',resize,{passive:true});
+ resize();
 })();
 </script></body></html>
