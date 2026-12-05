@@ -23,7 +23,7 @@
  function resize(){
    const r=canvas.getBoundingClientRect();
    W=r.width; H=r.height;
-   D=Math.min(window.devicePixelRatio||1,1.5);
+   D=Math.min(window.devicePixelRatio||1,1.15);
    canvas.width=Math.round(W*D); canvas.height=Math.round(H*D);
    ctx.setTransform(D,0,0,D,0,0);
    if(image.complete&&image.naturalWidth) build();
@@ -44,9 +44,11 @@
    o.clearRect(0,0,iw,ih); o.drawImage(image,0,0,iw,ih);
    const data=o.getImageData(0,0,iw,ih).data;
 
-   // Keep the portrait detailed while bounding the workload on phones.
+   // Low particle budget for smooth mobile performance.
+   // Larger spacing means fewer glyphs and a lighter animation.
    const area=iw*ih;
-   const step=Math.max(W<600?3.5:3.8,Math.sqrt(area/10500));
+   const targetCount=W<600?1500:2600;
+   const step=Math.max(W<600?7.5:6.2,Math.sqrt(area/targetCount));
    particles=[];
    for(let y=step/2;y<ih;y+=step){
      for(let x=step/2;x<iw;x+=step){
@@ -55,7 +57,7 @@
        if(a<.24) continue;
        const r=data[i],g=data[i+1],b=data[i+2];
        const lum=.2126*r+.7152*g+.0722*b;
-       const size=clamp(step*(.82+lum/900),2.6,4.2);
+       const size=clamp(step*(.76+lum/1200),4.2,6.2);
        const tx=ox+x,ty=oy+y;
        particles.push({
          x:tx+(Math.random()-.5)*W*.75,
@@ -88,8 +90,8 @@
  }
  function frame(t){
    raf=0;
-   // Cap rendering to ~30fps, especially helpful on mobile devices.
-   if(lastFrame && t-lastFrame<32){raf=requestAnimationFrame(frame);return}
+   // Cap rendering to ~24fps to reduce mobile GPU and CPU load.
+   if(lastFrame && t-lastFrame<41){raf=requestAnimationFrame(frame);return}
    const dt=lastFrame?Math.min(1.8,(t-lastFrame)/16.67):1;
    lastFrame=t;
 
