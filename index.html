@@ -23,13 +23,30 @@
  function resize(){
    const r=canvas.getBoundingClientRect();
    W=r.width; H=r.height;
-   D=Math.min(window.devicePixelRatio||1,1.15);
+   D=Math.min(window.devicePixelRatio||1,1.0);
    canvas.width=Math.round(W*D); canvas.height=Math.round(H*D);
    ctx.setTransform(D,0,0,D,0,0);
    if(image.complete&&image.naturalWidth) build();
    else idle();
  }
  function idle(){ctx.fillStyle='#000';ctx.fillRect(0,0,W,H)}
+
+ // Pre-render each character once. drawImage is substantially cheaper than
+ // setting font/fillStyle and calling fillText for every particle on every frame.
+ const cellW=12,cellH=12,tones=[
+   '#38271c','#59402b','#795737','#9a7047',
+   '#b98a59','#d2a875','#e8c99a','#fff0d5'
+ ];
+ const atlas=document.createElement('canvas');
+ atlas.width=cellW*chars.length; atlas.height=cellH*tones.length;
+ const ac=atlas.getContext('2d');
+ ac.textAlign='center'; ac.textBaseline='middle'; ac.font='9px monospace';
+ tones.forEach((color,row)=>{
+   ac.fillStyle=color;
+   for(let col=0;col<chars.length;col++){
+     ac.fillText(chars[col],col*cellW+cellW/2,row*cellH+cellH/2);
+   }
+ });
 
  function build(){
    const maxW=Math.min(W*.84,460), maxH=H*.78;
@@ -44,11 +61,10 @@
    o.clearRect(0,0,iw,ih); o.drawImage(image,0,0,iw,ih);
    const data=o.getImageData(0,0,iw,ih).data;
 
-   // Low particle budget for smooth mobile performance.
-   // Larger spacing means fewer glyphs and a lighter animation.
+   // Restore the original dense portrait. Rendering is optimized with a glyph atlas below.
    const area=iw*ih;
-   const targetCount=W<600?1500:2600;
-   const step=Math.max(W<600?7.5:6.2,Math.sqrt(area/targetCount));
+   const targetCount=W<600?10500:12500;
+   const step=Math.max(2.7,Math.sqrt(area/targetCount));
    particles=[];
    for(let y=step/2;y<ih;y+=step){
      for(let x=step/2;x<iw;x+=step){
@@ -57,15 +73,16 @@
        if(a<.24) continue;
        const r=data[i],g=data[i+1],b=data[i+2];
        const lum=.2126*r+.7152*g+.0722*b;
-       const size=clamp(step*(.76+lum/1200),4.2,6.2);
+       const size=clamp(step*1.45,3.2,5.0);
        const tx=ox+x,ty=oy+y;
+       const brightness=Math.max(0,Math.min(7,Math.round(lum/255*7)));
        particles.push({
          x:tx+(Math.random()-.5)*W*.75,
          y:ty+(Math.random()-.5)*H*.75,
          tx,ty,vx:0,vy:0,
-         ch:chars[(Math.random()*chars.length)|0],
-         size,
-         color:`rgba(${r},${g},${b},${clamp(a,.35,1)})`
+         glyph:(Math.random()*chars.length)|0,
+         tone:brightness,
+         size
        });
      }
    }
@@ -90,13 +107,12 @@
  }
  function frame(t){
    raf=0;
-   // Cap rendering to ~24fps to reduce mobile GPU and CPU load.
+   // Keep animation near 24fps; the glyph atlas keeps dense frames inexpensive.
    if(lastFrame && t-lastFrame<41){raf=requestAnimationFrame(frame);return}
    const dt=lastFrame?Math.min(1.8,(t-lastFrame)/16.67):1;
    lastFrame=t;
 
    ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
-   ctx.textAlign='center';ctx.textBaseline='middle';
    let moving=false;
 
    for(const p of particles){
@@ -115,9 +131,9 @@
      p.x+=p.vx*dt; p.y+=p.vy*dt;
 
      if(Math.abs(dx)+Math.abs(dy)>.65 || Math.abs(p.vx)+Math.abs(p.vy)>.12) moving=true;
-     ctx.font=`${p.size}px monospace`;
-     ctx.fillStyle=p.color;
-     ctx.fillText(p.ch,p.x,p.y);
+     const sw=cellW,sh=cellH;
+     const dw=p.size*1.35,dh=p.size*1.35;
+     ctx.drawImage(atlas,p.glyph*sw,p.tone*sh,sw,sh,p.x-dw/2,p.y-dh/2,dw,dh);
    }
 
    if(pointer || moving){
